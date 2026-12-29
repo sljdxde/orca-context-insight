@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>上下文</title>
+    <style>
+      :root {
+        --lc-gap: 7px;
+        --lc-subpanel-bg: var(--orca-secondary, rgba(148, 163, 184, 0.1));
+        --lc-control-track: var(--orca-secondary, rgba(148, 163, 184, 0.1));
+        --lc-list-stripe: color-mix(in srgb, var(--orca-foreground, #e5e7eb) 6%, transparent);
+        --lc-line-fine: 0.5px solid var(--orca-border, rgba(148, 163, 184, 0.24));
+        --lc-line-strong: 0.5px solid color-mix(in srgb, var(--orca-border, rgba(148, 163, 184, 0.24)) 80%, transparent);
+        --lc-line-dashed: 0.5px dashed var(--orca-border, rgba(148, 163, 184, 0.24));
+        --lc-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.08);
+        --lc-canvas: transparent;
+        --lc-surface: var(--orca-card, rgba(148, 163, 184, 0.06));
+        --lc-surface-2: var(--orca-secondary, rgba(148, 163, 184, 0.1));
+        --lc-ink: var(--orca-foreground, #e5e7eb);
+        --lc-ink-2: var(--orca-muted-foreground, #9ca3af);
+        --lc-ink-3: color-mix(in srgb, var(--orca-muted-foreground, #9ca3af) 66%, transparent);
+        --lc-brand: var(--orca-primary, var(--orca-accent, #6f8bff));
+        --lc-c-user: oklch(72.3% 0.219 149.579);
+        --lc-c-inject: oklch(62.7% 0.265 303.9);
+        --lc-c-tool: oklch(70.4% 0.14 182.503);
+        --lc-c-tooldef: oklch(76.9% 0.188 70.08);
+        --lc-c-slate: oklch(70.4% 0.04 256.788);
+        --lc-c-neutral: oklch(55.6% 0 none);
+        --ds-transition-duration: 0.2s;
+        --ds-ease-in-out: ease-in-out;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --lc-gap: 9px;
+          --lc-canvas: color-mix(in srgb, var(--orca-background, #fff) 94%, transparent);
+          --lc-subpanel-bg: var(--orca-secondary, rgba(15, 23, 42, 0.04));
+          --lc-control-track: color-mix(in srgb, var(--orca-background, #fff) 88%, transparent);
+          --lc-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06), 0 4px 14px rgba(15, 23, 42, 0.06);
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        background: var(--orca-background, transparent);
+        color: var(--lc-ink);
+        font-family: var(--orca-font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif);
+        font-size: 13px;
+        line-height: 1.45;
+        -webkit-font-smoothing: antialiased;
+      }
+      .lc-root { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--lc-canvas, transparent); }
+      .lc-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px; flex: none; }
+      .lc-head-title { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+      .lc-head-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lc-brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lc-brand) 20%, transparent); }
+      .lc-head-meta { font-size: 11px; color: var(--lc-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .lc-head-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+      .lc-iconbtn { appearance: none; border: 1px solid var(--orca-border, rgba(148, 163, 184, 0.24)); background: var(--lc-surface-2); color: var(--lc-ink-2); width: 26px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; cursor: pointer; transition: color var(--ds-transition-duration) var(--ds-ease-in-out), background-color var(--ds-transition-duration) var(--ds-ease-in-out), border-color var(--ds-transition-duration) var(--ds-ease-in-out); }
+      .lc-iconbtn:hover { color: var(--lc-ink); background: var(--lc-subpanel-bg); border-color: color-mix(in srgb, var(--lc-ink-2) 45%, transparent); }
+      .lc-iconbtn:focus-visible { outline: 2px solid var(--lc-brand); outline-offset: 2px; }
+      .lc-iconbtn:disabled { opacity: 0.5; cursor: default; }
+      .lc-iconbtn svg { width: 13px; height: 13px; }
+      .lc-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 10px 14px; }
+      .lc-card { background: var(--lc-surface); border: 1px solid var(--orca-border, rgba(148, 163, 184, 0.24)); border-radius: 10px; padding: 8px 9px; margin-bottom: var(--lc-gap); container: lc-card / inline-size; }
+      @media (prefers-color-scheme: light) { .lc-card { border-radius: 12px; box-shadow: var(--lc-shadow-card); } }
+      .lc-card-title { font-weight: 600; margin-bottom: 9px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .lc-card-title-text { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+      .lc-card-sub, .lc-card-rate { font-weight: 400; color: var(--lc-ink-2); font-size: 12px; }
+      .lc-card-rate { margin-left: auto; font-variant-numeric: tabular-nums; }
+      .lc-card-sub + .lc-card-rate, .lc-card-sub { margin-left: 0; }
+      .lc-card-title-text + .lc-card-sub { margin-left: 0; }
+      .lc-gran { margin-left: auto; display: flex; gap: 2px; background: var(--lc-control-track); border: var(--lc-line-fine); border-radius: 6px; padding: 1px; }
+      .lc-gran-btn { border: 0; background: transparent; color: var(--lc-ink-2); font-size: 11px; line-height: 1; padding: 3px 8px; border-radius: 5px; cursor: pointer; font-family: inherit; white-space: nowrap; transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out), color var(--ds-transition-duration) var(--ds-ease-in-out); }
+      .lc-gran-btn:hover { background: var(--lc-subpanel-bg); color: var(--lc-ink); }
+      .lc-gran-on, .lc-gran-on:hover { background: var(--orca-accent, #6f8bff); color: var(--orca-accent-foreground, #fff); }
+      .lc-card-title .lc-gran-btn:disabled { opacity: 0.45; cursor: default; }
+      .lc-empty { color: var(--lc-ink-2); padding: 16px 0; text-align: center; font-size: 12px; line-height: 1.6; }
+      .lc-error { color: oklch(63.7% 0.237 25.331); font-size: 12px; padding: 8px 0; }
+
+      .lc-overview-num { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+      .lc-overview-num > b { font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+      .lc-overview-num > span { color: var(--lc-ink-2); font-size: 11px; }
+      .lc-overview-pct { margin-left: auto; font-size: 11px; color: var(--lc-ink-2); font-variant-numeric: tabular-nums; }
+      .lc-overview-pct b { font-size: 20px; color: var(--lc-ink); margin-right: 4px; }
+      .lc-stacked-wrap { position: relative; }
+      .lc-stacked { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--lc-control-track); }
+      .lc-stacked-seg { transition: filter var(--ds-transition-duration) var(--ds-ease-in-out), opacity var(--ds-transition-duration) var(--ds-ease-in-out); transform-origin: 0 50%; animation: lc-stacked-in 0.4s cubic-bezier(0.4, 0, 0.2, 1) calc(var(--lc-i, 0) * 40ms) backwards; }
+      .lc-stacked-seg-on { filter: brightness(1.18); }
+      .lc-stacked-dim .lc-stacked-seg { opacity: 0.35; }
+      .lc-stacked-dim .lc-stacked-seg-on { opacity: 1; }
+      .lc-stacked-free { background: transparent; border-right: 0; transition: opacity var(--ds-transition-duration) var(--ds-ease-in-out); }
+      .lc-stacked-dim .lc-stacked-free { opacity: 0.6; }
+      .lc-legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 5px 12px; margin-top: 9px; }
+      .lc-chip { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--lc-ink); padding: 1px 6px; margin: 0 -6px; border-radius: 6px; cursor: default; transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out), opacity var(--ds-transition-duration) var(--ds-ease-in-out); }
+      .lc-chip:hover { background: var(--lc-subpanel-bg); }
+      .lc-chip-dim { opacity: 0.45; }
+      .lc-chip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; flex: none; }
+      .lc-chip-label { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-size: 12px; }
+      .lc-chip-nums { margin-left: auto; flex: none; display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums; }
+      .lc-chip-nums em { font-style: normal; color: var(--lc-ink-2); }
+      .lc-chip-free i { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--lc-ink-2) 28%, transparent) 0 4px, transparent 4px 8px); }
+
+      .lc-col-donut { display: flex; flex-direction: column; }
+      .lc-donut-row { display: flex; gap: 14px; align-items: center; }
+      .lc-donut { position: relative; flex: none; }
+      .lc-donut svg { display: block; }
+      .lc-donut-track { fill: none; stroke-width: 4; stroke: color-mix(in srgb, var(--lc-c-neutral) 18%, transparent); }
+      .lc-donut-seg { fill: none; stroke-width: 4; transition: opacity var(--ds-transition-duration) var(--ds-ease-in-out); animation: lc-donut-in 0.45s cubic-bezier(0.4, 0, 0.2, 1) calc(var(--lc-i, 0) * 50ms) backwards; }
+      .lc-donut-dim .lc-donut-seg { opacity: 0.35; }
+      .lc-donut-dim .lc-donut-seg-on { opacity: 1; }
+      .lc-donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; pointer-events: none; text-align: center; padding: 0 7px; }
+      .lc-donut-center b { line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-variant-numeric: tabular-nums; }
+      .lc-donut-center span { color: var(--lc-ink-2); white-space: nowrap; }
+      .lc-sl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 4px 8px; min-width: 0; overflow: hidden; flex: 1; }
+      .lc-sl-row { display: flex; flex-direction: column; gap: 1px; font-size: 12px; min-width: 0; border-radius: 6px; padding: 1px 6px; margin: 0 -6px; transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out), opacity var(--ds-transition-duration) var(--ds-ease-in-out); }
+      .lc-sl-row-on { background: var(--lc-subpanel-bg); }
+      .lc-sl-row-dim { opacity: 0.55; }
+      .lc-sl-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
+      .lc-sl-dot { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+      .lc-sl-label { flex: 1 1 auto; min-width: 0; line-height: 1.25; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .lc-sl-pct { flex: none; min-width: 34px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+      .lc-sl-sub { margin-left: 14px; color: var(--lc-ink-2); font-size: 11px; line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .lc-tstrip { margin-top: 10px; }
+      .lc-tstrip-axis { position: relative; height: 14px; margin-bottom: 4px; font-size: 10px; line-height: 14px; color: var(--lc-ink-2); font-variant-numeric: tabular-nums; }
+      .lc-tstrip-axis::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: color-mix(in srgb, var(--lc-ink-2) 18%, transparent); }
+      .lc-tstrip-tick { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+      .lc-tstrip-tick-first { transform: translateX(0); }
+      .lc-tstrip-tick-last { transform: translateX(-100%); }
+      .lc-tstrip-bar { position: relative; width: 100%; height: 6px; border-radius: 4px 4px 9px 9px; overflow: hidden; background: color-mix(in srgb, var(--lc-c-neutral) 18%, transparent); display: flex; }
+      .lc-tstrip-bar::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0) 55%, rgba(0, 0, 0, 0.1)); }
+      .lc-tstrip-seg { position: relative; height: 100%; transition: opacity var(--ds-transition-duration) var(--ds-ease-in-out), filter var(--ds-transition-duration) var(--ds-ease-in-out); }
+      .lc-tstrip-dim .lc-tstrip-seg { opacity: 0.35; }
+      .lc-tstrip-dim .lc-tstrip-seg-on { opacity: 1; filter: brightness(1.18); }
+
+      .lc-chartrow { position: relative; display: flex; gap: 6px; align-items: stretch; }
+      .lc-axis { position: relative; width: 40px; height: 130px; padding-top: 18px; flex: none; box-sizing: border-box; color: var(--lc-ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+      .lc-axis span { position: absolute; right: 0; line-height: 1; transform: translateY(-50%); }
+      .lc-chart-wrap { position: relative; flex: 1; min-width: 0; }
+      .lc-chart-scroll { position: relative; overflow-x: auto; overflow-y: hidden; padding-bottom: 6px; }
+      .lc-chart { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 130px; padding: 18px 2px 0; box-sizing: border-box; width: max-content; min-width: 100%; }
+      .lc-grid { position: absolute; left: 0; right: 0; border-top: var(--lc-line-dashed); pointer-events: none; }
+      .lc-grid-zero { border-top-style: solid; border-top-color: color-mix(in srgb, var(--lc-c-neutral) 50%, transparent); }
+      .lc-bar { position: relative; width: 14px; flex: none; height: 100%; display: flex; align-items: flex-end; cursor: default; border-radius: 2px 2px 0 0; outline: 1px dashed transparent; outline-offset: 1px; transition: opacity var(--ds-transition-duration) var(--ds-ease-in-out), background-color var(--ds-transition-duration) var(--ds-ease-in-out), outline-color var(--ds-transition-duration) var(--ds-ease-in-out); }
+      .lc-bar:hover { outline-color: var(--lc-brand); }
+      .lc-bar-in-turn { background: color-mix(in srgb, var(--lc-c-neutral) 14%, transparent); }
+      .lc-bar-stack { display: flex; flex-direction: column-reverse; width: 100%; }
+      .lc-bar-stack > div { width: 100%; transition: opacity var(--ds-transition-duration) var(--ds-ease-in-out); }
+      .lc-bar-stack > div:first-child { border-radius: 0 0 2px 2px; }
+      .lc-bar-stack > div:last-child { border-radius: 2px 2px 0 0; }
+      .lc-bar-stack > div:only-child { border-radius: 2px 2px 0 0; }
+      .lc-chart-tip { position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 5; display: flex; flex-direction: column; gap: 2px; max-width: min(320px, 100%); box-sizing: border-box; background: var(--orca-background, #0f1117); border: 1px solid var(--orca-border, rgba(148, 163, 184, 0.24)); border-radius: 6px; padding: 4px 8px; font-size: 12px; color: var(--lc-ink); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); pointer-events: none; }
+      .lc-chart-tip span { color: var(--lc-ink-2); }
+      .lc-turns { display: flex; gap: 2px; overflow: hidden; margin-top: 2px; padding: 0 2px; width: max-content; min-width: 100%; }
+      .lc-turn { flex: none; width: 14px; text-align: center; font-size: 10px; line-height: 14px; font-weight: 600; color: var(--lc-ink-3); border-radius: 3px; height: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .lc-turn-on { color: var(--lc-ink); filter: brightness(1.25); }
+      .lc-timeline-flag { position: absolute; right: -1px; top: -17px; bottom: 0; z-index: 2; width: 1px; background: color-mix(in srgb, var(--lc-c-neutral) 45%, transparent); pointer-events: none; }
+      .lc-timeline-flag-label { position: absolute; top: 0; right: 0; box-sizing: border-box; padding: 1px 3px; border: 1px solid color-mix(in srgb, var(--lc-c-neutral) 45%, transparent); border-radius: 3px; background: var(--orca-background, #0f1117); font-size: 10px; line-height: 1; font-weight: 600; color: var(--lc-ink-2); white-space: nowrap; }
+
+      .lc-kinds { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+      .lc-kind { appearance: none; border: 1px solid var(--orca-border, rgba(148, 163, 184, 0.24)); background: var(--lc-control-track); color: var(--lc-ink-2); font: inherit; font-size: 11px; line-height: 1; padding: 4px 9px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; transition: color var(--ds-transition-duration) var(--ds-ease-in-out), background-color var(--ds-transition-duration) var(--ds-ease-in-out), border-color var(--ds-transition-duration) var(--ds-ease-in-out); }
+      .lc-kind:hover { color: var(--lc-ink); background: var(--lc-subpanel-bg); }
+      .lc-kind:focus-visible { outline: 2px solid var(--lc-brand); outline-offset: 1px; }
+      .lc-kind-on, .lc-kind-on:hover { background: var(--orca-accent, #6f8bff); color: var(--orca-accent-foreground, #fff); border-color: transparent; }
+      .lc-kind-n { opacity: 0.65; font-variant-numeric: tabular-nums; }
+      .lc-br-list { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
+      .lc-br-row { appearance: none; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; width: 100%; padding: 6px 6px; border-radius: 6px; cursor: pointer; display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; column-gap: 8px; align-items: start; transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out); }
+      .lc-br-row:nth-child(odd) { background: var(--lc-list-stripe); }
+      .lc-br-row:hover { background: var(--lc-subpanel-bg); }
+      .lc-br-row:focus-visible { outline: 2px solid var(--lc-brand); outline-offset: 1px; }
+      .lc-br-dot { width: 8px; height: 8px; border-radius: 2px; margin-top: 4px; }
+      .lc-br-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+      .lc-br-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 12px; font-weight: 600; }
+      .lc-br-title span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .lc-br-meta { color: var(--lc-ink-3); font-size: 10px; font-weight: 400; white-space: nowrap; }
+      .lc-br-preview { color: var(--lc-ink-2); font-size: 11px; line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow-wrap: anywhere; }
+      .lc-br-row-open .lc-br-preview { -webkit-line-clamp: unset; display: block; }
+      .lc-br-tokens { font-size: 11px; font-weight: 600; color: var(--lc-ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .lc-events { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
+      .lc-event { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; padding: 5px 6px; border-radius: 6px; font-size: 12px; }
+      .lc-event:nth-child(odd) { background: var(--lc-list-stripe); }
+      .lc-event-kind { font-size: 10px; line-height: 1.5; color: var(--lc-brand); background: color-mix(in srgb, var(--lc-brand) 9%, transparent); border: 1px solid color-mix(in srgb, var(--lc-brand) 32%, transparent); border-radius: 999px; padding: 0 7px; white-space: nowrap; }
+      .lc-event-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+      .lc-event-agent { font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .lc-event-detail { color: var(--lc-ink-2); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .lc-event-time { color: var(--lc-ink-3); font-size: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .lc-foot { color: var(--lc-ink-3); font-size: 11px; line-height: 1.55; padding: 2px 2px 0; margin: 0; }
+      @keyframes lc-donut-in { from { stroke-dasharray: 0 100; } }
+      @keyframes lc-stacked-in { from { transform: scaleX(0); } }
+      @media (prefers-reduced-motion: reduce) {
+        .lc-donut-seg, .lc-stacked-seg { animation: none; }
+      }
+      @container lc-card (max-width: 320px) {
+        .lc-legend { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="lc-root">
+      <header class="lc-head">
+        <h1 class="lc-head-title"><span class="lc-head-dot"></span>上下文</h1>
+        <span class="lc-head-meta" id="headMeta"></span>
+        <div class="lc-head-actions">
+          <button class="lc-iconbtn" id="refreshBtn" type="button" aria-label="刷新上下文" title="刷新">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="lc-scroll" id="scrollEl">
+        <div id="errorEl" class="lc-error" hidden></div>
+        <div id="bodyEl" hidden>
+          <section class="lc-card">
+            <div class="lc-card-title">
+              <span class="lc-card-title-text">当前上下文</span>
+              <span class="lc-card-rate" id="currentRate"></span>
+            </div>
+            <div class="lc-overview-num" id="currentNum"></div>
+            <div class="lc-stacked-wrap"><div class="lc-stacked" id="stackEl"></div></div>
+            <div class="lc-legend" id="legendEl"></div>
+            <p class="lc-foot" id="windowNote"></p>
+          </section>
+          <section class="lc-card">
+            <div class="lc-card-title">
+              <span class="lc-card-title-text">Token 统计</span>
+              <span class="lc-card-sub">按类别估算</span>
+            </div>
+            <div class="lc-col-donut">
+              <div class="lc-donut-row">
+                <div id="donutEl"></div>
+                <div class="lc-sl" id="slEl"></div>
+              </div>
+            </div>
+            <div class="lc-tstrip">
+              <div class="lc-tstrip-axis" id="tstripAxis"></div>
+              <div class="lc-tstrip-bar" id="tstripBar"></div>
+            </div>
+          </section>
+          <section class="lc-card">
+            <div class="lc-card-title">
+              <span class="lc-card-title-text">上下文时间线</span>
+              <span class="lc-card-rate" id="timelineRate"></span>
+              <div class="lc-gran" aria-hidden="true"><button class="lc-gran-btn lc-gran-on" type="button" disabled>按请求</button></div>
+            </div>
+            <div id="timelineEl"></div>
+          </section>
+          <section class="lc-card">
+            <div class="lc-card-title">
+              <span class="lc-card-title-text">上下文浏览器</span>
+              <span class="lc-card-sub" id="browserCount"></span>
+            </div>
+            <div class="lc-kinds" id="browserKinds"></div>
+            <div class="lc-br-list" id="browserList"></div>
+          </section>
+          <section class="lc-card">
+            <div class="lc-card-title">
+              <span class="lc-card-title-text">上下文事件</span>
+              <span class="lc-card-sub" id="eventsCount"></span>
+            </div>
+            <div class="lc-kinds" id="eventKinds"></div>
+            <div class="lc-events" id="eventsList"></div>
+          </section>
+          <p class="lc-foot" id="footEl"></p>
+        </div>
+        <div id="loadingEl" class="lc-empty">正在读取上下文…</div>
+      </div>
+    </div>
+    <script>
+      'use strict';
+      const el = (id) => document.getElementById(id);
+      const KIND_META = {
+        prompt: { label: '用户消息', color: 'var(--lc-c-user)' },
+        inject: { label: '注入内容', color: 'var(--lc-c-inject)' },
+        'tool-result': { label: '工具结果', color: 'var(--lc-c-tool)' },
+        'tool-def': { label: '工具定义', color: 'var(--lc-c-tooldef)' }
+      };
+      const KIND_ORDER = ['prompt', 'inject', 'tool-result', 'tool-def'];
+      const EVENT_META = { prompt: '提示词', tool: '工具', status: '状态', launch: '启动' };
+      const EVENT_ORDER = ['prompt', 'tool', 'status', 'launch'];
+      const state = {
+        snapshot: null,
+        windowTokens: 128000,
+        kindFilter: 'all',
+        eventFilter: 'all',
+        expanded: new Set()
+      };
+
+      const fmt = (value) => {
+        if (value === null || value === undefined || Number.isNaN(value)) return '—';
+        const sign = value < 0 ? '-' : '';
+        const abs = Math.abs(value);
+        if (abs >= 1e9) return sign + (abs / 1e9).toFixed(1) + 'B';
+        if (abs >= 1e6) return sign + (abs / 1e6).toFixed(1) + 'M';
+        if (abs >= 1000) return sign + (abs / 1000).toFixed(1) + 'k';
+        return sign + String(Math.round(abs));
+      };
+      const pct = (part, total) => {
+        if (!Number.isFinite(part) || !Number.isFinite(total) || total <= 0) return '—';
+        if (part <= 0) return '0.0%';
+        const value = (part / total) * 100;
+        return value < 0.1 ? '<0.1%' : value.toFixed(1) + '%';
+      };
+      const clock = (timestamp) => {
+        const date = new Date(timestamp);
+        return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0');
+      };
+      const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[character]);
+
+      function entriesAsc() {
+        return (state.snapshot ? state.snapshot.ledger.entries : []).slice().sort((a, b) => a.at - b.at);
+      }
+
+      function kindTotals() {
+        const totals = {};
+        for (const kind of KIND_ORDER) totals[kind] = { tokens: 0, count: 0 };
+        for (const entry of entriesAsc()) {
+          const bucket = totals[entry.kind];
+          if (!bucket) continue;
+          bucket.tokens += entry.tokens;
+          bucket.count += 1;
+        }
+        return totals;
+      }
+
+      function renderHead() {
+        const ledger = state.snapshot.ledger;
+        const current = ledger.current;
+        el('headMeta').textContent = current && current.agent ? current.agent : '';
+      }
+
+      function stackHover(kind) {
+        const stack = el('stackEl');
+        const legend = el('legendEl');
+        if (!stack || !legend) return;
+        stack.classList.toggle('lc-stacked-dim', kind !== null);
+        stack.querySelectorAll('[data-kind]').forEach((node) => {
+          node.classList.toggle('lc-stacked-seg-on', node.getAttribute('data-kind') === kind);
+        });
+        legend.querySelectorAll('[data-kind]').forEach((node) => {
+          node.classList.toggle('lc-chip-dim', kind !== null && node.getAttribute('data-kind') !== kind);
+        });
+      }
+
+      function renderCurrent() {
+        const ledger = state.snapshot.ledger;
+        const current = ledger.current;
+        const used = current ? current.used : 0;
+        const windowTokens = state.windowTokens;
+        const pctUsed = windowTokens > 0 ? (used / windowTokens) * 100 : 0;
+        const scale = Math.max(used, windowTokens, 1);
+        const free = Math.max(0, windowTokens - used);
+        el('currentRate').textContent = '≈ ' + fmt(used) + ' tokens';
+        el('currentNum').innerHTML =
+          '<b>' + fmt(used) + '</b><span>tokens（估算）</span>' +
+          '<span class="lc-overview-pct"><b>' + pctUsed.toFixed(1) + '%</b>占窗口</span>';
+        const segments = current ? current.segments.filter((segment) => segment.tokens > 0) : [];
+        if (segments.length === 0) {
+          el('stackEl').innerHTML = '<div class="lc-stacked-seg" style="width:100%;background:var(--lc-control-track)"></div>';
+          el('legendEl').innerHTML = '<span class="lc-chip lc-chip-free"><i></i><span class="lc-chip-label">剩余窗口</span><span class="lc-chip-nums">' + fmt(windowTokens) + '<em>100%</em></span></span>';
+          el('windowNote').textContent = 'Agent 提交提示词或调用工具后，这里会显示上下文的构成与占用。';
+          return;
+        }
+        const stack = segments.map((segment, index) =>
+          '<div class="lc-stacked-seg" data-kind="' + segment.kind + '" style="width:' + ((segment.tokens / scale) * 100).toFixed(2) + '%;background:' + KIND_META[segment.kind].color + ';--lc-i:' + index + '"></div>'
+        ).join('') + (free > 0 ? '<div class="lc-stacked-free" data-kind="free" style="width:' + ((free / scale) * 100).toFixed(2) + '%"></div>' : '');
+        el('stackEl').innerHTML = stack;
+        let legend = segments.map((segment) =>
+          '<span class="lc-chip" data-kind="' + segment.kind + '"><i style="background:' + KIND_META[segment.kind].color + '"></i>' +
+          '<span class="lc-chip-label">' + esc(KIND_META[segment.kind].label) + '</span>' +
+          '<span class="lc-chip-nums">' + fmt(segment.tokens) + '<em>' + pct(segment.tokens, used) + '</em></span></span>'
+        ).join('');
+        if (free > 0) {
+          legend += '<span class="lc-chip lc-chip-free" data-kind="free"><i></i><span class="lc-chip-label">剩余窗口</span>' +
+            '<span class="lc-chip-nums">' + fmt(free) + '<em>' + pct(free, windowTokens) + '</em></span></span>';
+        }
+        el('legendEl').innerHTML = legend;
+        el('windowNote').textContent = used > windowTokens
+          ? '当前占用已超出配置的窗口上限，请在插件设置中校正 contextWindow。'
+          : '窗口上限 ' + fmt(windowTokens) + ' tokens，可在插件设置中调整。';
+        el('stackEl').querySelectorAll('[data-kind]').forEach((node) => {
+          const kind = node.getAttribute('data-kind');
+          node.addEventListener('mouseenter', () => stackHover(kind));
+          node.addEventListener('mouseleave', () => stackHover(null));
+        });
+        el('legendEl').querySelectorAll('[data-kind]').forEach((node) => {
+          const kind = node.getAttribute('data-kind');
+          node.addEventListener('mouseenter', () => stackHover(kind));
+          node.addEventListener('mouseleave', () => stackHover(null));
+        });
+      }
+
+      function renderStats() {
+        const totals = kindTotals();
+        const total = KIND_ORDER.reduce((sum, kind) => sum + totals[kind].tokens, 0);
+        const segments = KIND_ORDER
+          .filter((kind) => totals[kind].tokens > 0)
+          .map((kind) => ({ kind, tokens: totals[kind].tokens, count: totals[kind].count }));
+        if (total <= 0) {
+          el('donutEl').innerHTML = '';
+          el('slEl').innerHTML = '<div class="lc-empty">暂无上下文内容</div>';
+          el('tstripBar').innerHTML = '';
+          el('tstripAxis').innerHTML = '';
+          return;
+        }
+        const size = 118;
+        let accumulated = 0;
+        const arcs = segments.map((segment) => {
+          const share = (segment.tokens / total) * 100;
+          const arc = { kind: segment.kind, len: share, offset: 100 - accumulated + 25 };
+          accumulated += share;
+          return arc;
+        });
+        if (arcs.length > 1) {
+          for (const arc of arcs) {
+            const cut = Math.min(0.25, arc.len / 4);
+            arc.len -= cut * 2;
+            arc.offset -= cut;
+          }
+        }
+        const circles = arcs.map((arc, index) =>
+          '<circle class="lc-donut-seg" cx="21" cy="21" r="15.9155" stroke-dasharray="' + arc.len.toFixed(3) + ' ' + (100 - arc.len).toFixed(3) + '" stroke-dashoffset="' + arc.offset.toFixed(3) + '" stroke="' + KIND_META[arc.kind].color + '" style="--lc-i:' + index + '"></circle>'
+        ).join('');
+        el('donutEl').innerHTML =
+          '<div class="lc-donut" style="width:' + size + 'px;height:' + size + 'px">' +
+          '<svg viewBox="0 0 42 42" width="' + size + '" height="' + size + '" aria-hidden="true">' +
+          '<circle class="lc-donut-track" cx="21" cy="21" r="15.9155"></circle>' + circles + '</svg>' +
+          '<div class="lc-donut-center"><b style="font-size:15px">' + fmt(total) + '</b><span style="font-size:12px">tokens</span></div></div>';
+        el('slEl').innerHTML = segments.map((segment) =>
+          '<div class="lc-sl-row" data-kind="' + segment.kind + '">' +
+          '<div class="lc-sl-main"><span class="lc-sl-dot" style="background:' + KIND_META[segment.kind].color + '"></span>' +
+          '<span class="lc-sl-label">' + esc(KIND_META[segment.kind].label) + '</span>' +
+          '<span class="lc-sl-pct">' + pct(segment.tokens, total) + '</span></div>' +
+          '<div class="lc-sl-sub">' + fmt(segment.tokens) + ' token · ' + segment.count + ' 项</div></div>'
+        ).join('');
+        const entries = entriesAsc();
+        const strip = entries.map((entry) =>
+          '<div class="lc-tstrip-seg" data-id="' + entry.id + '" style="width:' + ((entry.tokens / total) * 100).toFixed(3) + '%;background:' + KIND_META[entry.kind].color + '"></div>'
+        ).join('');
+        el('tstripBar').innerHTML = strip;
+        const ticks = [0, 25, 50, 75, 100];
+        el('tstripAxis').innerHTML = ticks.map((value, index) =>
+          '<span class="lc-tstrip-tick' + (index === 0 ? ' lc-tstrip-tick-first' : index === ticks.length - 1 ? ' lc-tstrip-tick-last' : '') + '" style="left:' + value + '%">' +
+          (value === 0 ? '0' : fmt(Math.round((total * value) / 100))) + '</span>'
+        ).join('');
+        const applyDim = (id) => {
+          const bar = el('tstripBar');
+          bar.classList.toggle('lc-tstrip-dim', id !== null);
+          bar.querySelectorAll('[data-id]').forEach((node) => {
+            node.classList.toggle('lc-tstrip-seg-on', node.getAttribute('data-id') === id);
+          });
+        };
+        el('tstripBar').querySelectorAll('[data-id]').forEach((node) => {
+          const id = node.getAttribute('data-id');
+          node.addEventListener('mouseenter', () => applyDim(id));
+          node.addEventListener('mouseleave', () => applyDim(null));
+        });
+        el('slEl').querySelectorAll('[data-kind]').forEach((node) => {
+          const kind = node.getAttribute('data-kind');
+          node.addEventListener('mouseenter', () => {
+            const donut = el('donutEl');
+            donut.classList.add('lc-donut-dim');
+            donut.querySelectorAll('.lc-donut-seg').forEach((circle, index) => {
+              circle.classList.toggle('lc-donut-seg-on', arcs[index] && arcs[index].kind === kind);
+            });
+            el('slEl').querySelectorAll('[data-kind]').forEach((row) => {
+              row.classList.toggle('lc-sl-row-dim', row.getAttribute('data-kind') !== kind);
+              row.classList.toggle('lc-sl-row-on', row.getAttribute('data-kind') === kind);
+            });
+          });
+          node.addEventListener('mouseleave', () => {
+            el('donutEl').classList.remove('lc-donut-dim');
+            el('donutEl').querySelectorAll('.lc-donut-seg').forEach((circle) => circle.classList.remove('lc-donut-seg-on'));
+            el('slEl').querySelectorAll('[data-kind]').forEach((row) => {
+              row.classList.remove('lc-sl-row-dim');
+              row.classList.remove('lc-sl-row-on');
+            });
+          });
+        });
+      }
+
+      function renderTimeline() {
+        const frames = state.snapshot.ledger.frames;
+        el('timelineRate').textContent = frames.length + ' 次请求';
+        if (frames.length === 0) {
+          el('timelineEl').innerHTML = '<div class="lc-empty">Agent 提交提示词后，这里会逐次画出上下文的增长。</div>';
+          return;
+        }
+        const CHART_H = 112;
+        const max = Math.max(...frames.map((frame) => frame.used), 1);
+        const axisTicks = [100, 75, 50, 25, 0];
+        const axis = axisTicks.map((value) => {
+          const top = 18 + (1 - value / 100) * 112;
+          const label = value === 0 ? '0' : fmt(Math.round((max * value) / 100));
+          return '<span style="top:' + top.toFixed(1) + 'px">' + label + '</span>';
+        }).join('');
+        const prevFrameAt = (index) => (index === 0 ? -Infinity : frames[index - 1].at);
+        const entries = entriesAsc();
+        const flagsOf = (frame, index) => {
+          const flags = [];
+          if (index === 0) flags.push('开始');
+          else if (frame.delta > frames[index - 1].used * 0.5) flags.push('增长');
+          const hasTool = entries.some((entry) => entry.kind === 'tool-def' && entry.at > prevFrameAt(index) && entry.at <= frame.at);
+          if (hasTool) flags.push('工具');
+          return flags;
+        };
+        const bars = frames.map((frame, index) => {
+          const segments = frame.segments.slice().reverse();
+          const stack = segments.map((segment) => {
+            const height = Math.max(1, Math.round((segment.tokens / max) * CHART_H));
+            return '<div style="height:' + height + 'px;background:' + KIND_META[segment.kind].color + '"></div>';
+          }).join('');
+          const flags = flagsOf(frame, index);
+          const flagEl = flags.length === 0 ? '' :
+            '<span class="lc-timeline-flag"><span class="lc-timeline-flag-label">' + flags.join('·') + '</span></span>';
+          return '<div class="lc-bar lc-bar-in-turn" data-index="' + index + '">' +
+            '<div class="lc-bar-stack">' + stack + '</div>' + flagEl + '</div>';
+        }).join('');
+        const grid = [0, 25, 50, 75, 100].map((value) =>
+          '<span class="lc-grid' + (value === 0 ? ' lc-grid-zero' : '') + '" style="bottom:' + value + '%"></span>'
+        ).join('');
+        const turns = frames.map((frame, index) =>
+          '<span class="lc-turn" data-index="' + index + '">' + (index + 1) + '</span>'
+        ).join('');
+        el('timelineEl').innerHTML =
+          '<div class="lc-chartrow">' +
+          '<div class="lc-axis">' + axis + '</div>' +
+          '<div class="lc-chart-wrap">' +
+          '<div class="lc-chart-scroll"><div class="lc-chart">' + grid + bars + '</div></div>' +
+          '<div class="lc-turns">' + turns + '</div>' +
+          '</div></div>';
+        const barsEl = el('timelineEl').querySelectorAll('.lc-bar');
+        const turnsEl = el('timelineEl').querySelectorAll('.lc-turn');
+        const setActive = (index) => {
+          turnsEl.forEach((turn) => turn.classList.toggle('lc-turn-on', Number(turn.getAttribute('data-index')) === index));
+        };
+        barsEl.forEach((bar) => {
+          const index = Number(bar.getAttribute('data-index'));
+          const frame = frames[index];
+          const rows = frame.segments.map((segment) =>
+            '<span>' + esc(KIND_META[segment.kind].label) + ' ' + fmt(segment.tokens) + '</span>'
+          ).join('');
+          const tip = '<b>第 ' + (index + 1) + ' 次请求 · ' + clock(frame.at) + '</b>' +
+            '<span>累计 ' + fmt(frame.used) + ' token · 本次 +' + fmt(frame.delta) + '</span>' + rows;
+          bar.addEventListener('mouseenter', () => {
+            setActive(index);
+            let tipEl = bar.querySelector('.lc-chart-tip');
+            if (!tipEl) {
+              tipEl = document.createElement('div');
+              tipEl.className = 'lc-chart-tip';
+              bar.appendChild(tipEl);
+            }
+            tipEl.innerHTML = tip;
+          });
+          bar.addEventListener('mouseleave', () => {
+            setActive(-1);
+            const tipEl = bar.querySelector('.lc-chart-tip');
+            if (tipEl) tipEl.remove();
+          });
+        });
+      }
+
+      function renderBrowser() {
+        const entries = state.snapshot.ledger.entries;
+        const counts = { all: entries.length };
+        for (const kind of KIND_ORDER) counts[kind] = entries.filter((entry) => entry.kind === kind).length;
+        const chips = [['all', '全部']].concat(KIND_ORDER.map((kind) => [kind, KIND_META[kind].label]));
+        el('browserKinds').innerHTML = chips.map(([value, label]) =>
+          '<button class="lc-kind' + (state.kindFilter === value ? ' lc-kind-on' : '') + '" data-kind="' + value + '" type="button">' +
+          label + '<span class="lc-kind-n">' + (counts[value] || 0) + '</span></button>'
+        ).join('');
+        el('browserKinds').querySelectorAll('[data-kind]').forEach((button) => {
+          button.addEventListener('click', () => {
+            state.kindFilter = button.getAttribute('data-kind');
+            renderBrowser();
+          });
+        });
+        const filtered = entries.filter((entry) => state.kindFilter === 'all' || entry.kind === state.kindFilter);
+        el('browserCount').textContent = filtered.length + ' 项';
+        if (filtered.length === 0) {
+          el('browserList').innerHTML = '<div class="lc-empty">Agent 提交提示词或调用工具后，上下文内容会出现在这里。</div>';
+          return;
+        }
+        el('browserList').innerHTML = filtered.slice(0, 160).map((entry) => {
+          const meta = KIND_META[entry.kind];
+          const title = entry.kind === 'tool-result' || entry.kind === 'tool-def' ? (entry.tool || meta.label) : meta.label;
+          const sub = clock(entry.at) + ' · ' + fmt(entry.chars) + ' 字符' + (entry.agent ? ' · ' + entry.agent : '');
+          const open = state.expanded.has(entry.id);
+          return '<button class="lc-br-row' + (open ? ' lc-br-row-open' : '') + '" data-id="' + entry.id + '" type="button">' +
+            '<span class="lc-br-dot" style="background:' + meta.color + '"></span>' +
+            '<span class="lc-br-main"><span class="lc-br-title"><span>' + esc(title) + '</span><span class="lc-br-meta">' + esc(sub) + '</span></span>' +
+            '<span class="lc-br-preview">' + esc(entry.preview || '（无预览）') + '</span></span>' +
+            '<span class="lc-br-tokens">≈' + fmt(entry.tokens) + '</span></button>';
+        }).join('');
+        el('browserList').querySelectorAll('.lc-br-row').forEach((row) => {
+          row.addEventListener('click', () => {
+            const id = row.getAttribute('data-id');
+            if (state.expanded.has(id)) state.expanded.delete(id);
+            else state.expanded.add(id);
+            row.classList.toggle('lc-br-row-open');
+          });
+        });
+      }
+
+      function renderEvents() {
+        const events = state.snapshot.events;
+        const counts = { all: events.length };
+        for (const kind of EVENT_ORDER) counts[kind] = events.filter((event) => event.kind === kind).length;
+        const chips = [['all', '全部']].concat(EVENT_ORDER.map((kind) => [kind, EVENT_META[kind]]));
+        el('eventKinds').innerHTML = chips.map(([value, label]) =>
+          '<button class="lc-kind' + (state.eventFilter === value ? ' lc-kind-on' : '') + '" data-kind="' + value + '" type="button">' +
+          label + '<span class="lc-kind-n">' + (counts[value] || 0) + '</span></button>'
+        ).join('');
+        el('eventKinds').querySelectorAll('[data-kind]').forEach((button) => {
+          button.addEventListener('click', () => {
+            state.eventFilter = button.getAttribute('data-kind');
+            renderEvents();
+          });
+        });
+        const filtered = events.filter((event) => state.eventFilter === 'all' || event.kind === state.eventFilter);
+        el('eventsCount').textContent = filtered.length + ' 条';
+        if (filtered.length === 0) {
+          el('eventsList').innerHTML = '<div class="lc-empty">暂无上下文事件。</div>';
+          return;
+        }
+        el('eventsList').innerHTML = filtered.slice(0, 100).map((event) =>
+          '<div class="lc-event">' +
+          '<span class="lc-event-kind">' + (EVENT_META[event.kind] || event.kind) + '</span>' +
+          '<span class="lc-event-main"><span class="lc-event-agent">' + esc(event.agent || '—') + '</span>' +
+          '<span class="lc-event-detail" title="' + esc(event.detail) + '">' + esc(event.detail || '—') + '</span></span>' +
+          '<span class="lc-event-time">' + clock(event.at) + '</span></div>'
+        ).join('');
+      }
+
+      function renderFoot() {
+        el('footEl').textContent =
+          'Token 按原版口径估算（每 4 字符 1 token + 块开销）。系统提示词、工具 schema 与模型回复不在 Orca 插件接口内，未计入；工具定义仅按工具名估算。';
+      }
+
+      function render() {
+        if (!state.snapshot) return;
+        el('loadingEl').hidden = true;
+        el('bodyEl').hidden = false;
+        renderHead();
+        renderCurrent();
+        renderStats();
+        renderTimeline();
+        renderBrowser();
+        renderEvents();
+        renderFoot();
+      }
+
+      async function loadWindow() {
+        try {
+          const settings = window.orca && window.orca.settings;
+          if (settings && typeof settings.get === 'function') {
+            const value = await settings.get('contextWindow');
+            if (typeof value === 'number' && value > 0) state.windowTokens = value;
+          }
+        } catch {}
+      }
+
+      async function fetchSnapshot(force) {
+        el('refreshBtn').disabled = true;
+        try {
+          const snapshot = await window.orca.plugin.request(force ? 'context.refresh' : 'context.get', undefined, { timeoutMs: 15000 });
+          state.snapshot = snapshot;
+          el('errorEl').hidden = true;
+          render();
+        } catch (error) {
+          const errorEl = el('errorEl');
+          errorEl.textContent = error && error.message ? error.message : String(error);
+          errorEl.hidden = false;
+        } finally {
+          el('refreshBtn').disabled = false;
+        }
+      }
+
+      el('refreshBtn').addEventListener('click', () => fetchSnapshot(true));
+      window.orca.plugin.on('context.updated', (payload) => {
+        state.snapshot = payload.snapshot;
+        render();
+      });
+      loadWindow().then(() => fetchSnapshot(false));
+    </script>
+  </body>
+</html>
