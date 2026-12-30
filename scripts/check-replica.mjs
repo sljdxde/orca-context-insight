@@ -33,9 +33,9 @@ for (const marker of [
   'lc-bar-stack',
   'lc-turn',
   'lc-timeline-flag',
-  'lc-br-row',
-  'lc-kind',
-  'lc-event'
+  'chart-row',
+  'event-canvas',
+  'event-column'
 ]) {
   check(html.includes(marker), 'replica is missing ' + marker)
 }
@@ -61,4 +61,4 @@ if (failures.length > 0) {
   process.exit(1)
 }
 
-console.log('✔ replica structure matches the dsh-context overview layout')
+console.log('✔ replica structure matches the context-insight overview layout')

@@ -1,30 +1,31 @@
-# DSH Context Insight
+# Orca Context Insight
 
 An Orca adaptation of [dsh-context](https://github.com/bowenliang123/dsh-context): a context
 dashboard for the agent sessions you run in Orca. It estimates what is inside the context window,
 how it grows request by request, and what entered it.
 
-![Context panel](docs/panel.png)
+## Orca sessions
 
-## What it does
+The macOS sidebar follows the active agent chat saved by Orca. It checks the active
+workspace, group and tab every 1.5 seconds while visible, verifies the session mapping,
+and clears the display when the selection cannot be resolved. It never substitutes a recent chat.
 
-- Current composition: user prompts, injected content, tool results and tool definitions, stacked
-  against the configured context window.
-- Token donut with per-category slices and a per-entry strip of the whole ledger.
-- Timeline: one stacked bar per request, with turn labels and per-request breakdowns on hover.
-- Context browser: every recorded entry with a short preview and its estimated token count.
-- Event feed: prompts, tool calls and agent status changes, with filters.
-- Command `DSH Context: Refresh` and a `contextWindow` setting (default 128000).
-
-Token figures are estimates using the upstream heuristic (4 characters per token plus block
-overhead); Orca's plugin API does not expose provider token counts.
+The latest reported usage and window are separate from the estimated mix of visible records.
+Composition is charted as a ring. Tool usage is charted as aggregate input and output bars.
+A time-ordered column chart represents every visible record; each column is scaled to the
+largest record and exposes its category, timestamp, source size, tool call, estimate and
+share on hover. Percentages use the applicable chart total as the denominator. Estimates
+use four characters per token plus four per entry. Truncated tool results use recorded
+bytes as a rough proxy. Provider pruning, hidden instructions, images and reasoning
+retention can make these shares differ from the actual model input. Hover bars, columns
+or ring segments for exact source readings or labeled estimates.
 
 ## Install
 
 Requires Orca >= 1.4.259.
 
 ```sh
-orca plugin install sljdxde/orca-dsh-context
+orca plugin install sljdxde/orca-context-insight
 ```
 
 Orca asks for approval before enabling: the plugin runs a worker and observes prompts, tool calls
@@ -32,9 +33,12 @@ and agent status.
 
 ## Privacy
 
-Everything the plugin records stays in its own Orca storage: the kind of each entry, its character
-count, estimated tokens, and a preview of at most 200 characters. It does not read conversation
-transcripts or upload anything.
+The trusted worker reads the active profile ID and tab mapping from Orca's local profile
+state and opens agent-session-domain.db read-only. SQLite measures message text and tool
+arguments locally. The panel receives session metadata, usage, categories, tool names, session-local call numbers, sizes and
+timestamps. The reader does not send transcripts to the panel, persist results or upload
+data. Existing terminal hooks independently store short local previews in plugin storage.
+Orca internal schemas may change and saved focus can lag behind the UI.
 
 ## Develop
 

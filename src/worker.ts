@@ -1,3 +1,4 @@
+import { readCurrent } from './journal'
 import type { OrcaWorkerApi } from 'orca/worker'
 import {
   buildSnapshot,
@@ -136,6 +137,8 @@ async function currentSnapshot(orca: OrcaWorkerApi): Promise<ContextSnapshot> {
 }
 
 export default function activate(orca: OrcaWorkerApi): void {
+  orca.panels.handle('context.get-current', () => readCurrent())
+  orca.panels.handle('context.refresh-current', () => readCurrent())
   orca.panels.handle('context.get', () => currentSnapshot(orca))
   orca.panels.handle('context.refresh', () => refresh(orca))
   orca.panels.handle('context.clear-events', async () => {
@@ -168,7 +171,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       tool: null,
       inputKind: null,
       detail: `${payload.state}${payload.mainAgent?.outcome ? ` (${payload.mainAgent.outcome})` : ''}`
-    }).then(() => refresh(orca)).catch(() => {})
+    }).catch(() => orca.log('[context-insight] Cannot store terminal status'))
   })
 
   orca.hooks.on('agent.prompt.before', async event => {
@@ -251,10 +254,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     return undefined
   })
 
-  orca.commands.register('dsh-context.refresh', async () => {
-    const snapshot = await refresh(orca)
-    return `${snapshot.summary.sessions} sessions · ${snapshot.summary.tokens} tokens`
+  orca.commands.register('context-insight.refresh', () => {
+    orca.panels.post('context.reload', {})
+    return '已请求刷新当前会话'
   })
-
-  void refresh(orca).catch(() => {})
 }

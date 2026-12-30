@@ -2,6 +2,8 @@ import type { ContextEvent, ContextEventKind, ContextSnapshot } from './model'
 
 declare module 'orca' {
   interface PluginRequests {
+    'context.get-current': { output: import('./journal').Current }
+    'context.refresh-current': { output: import('./journal').Current }
     'context.get': { output: ContextSnapshot }
     'context.refresh': { output: ContextSnapshot }
     'context.clear-events': { output: ContextSnapshot }
@@ -11,6 +13,7 @@ declare module 'orca' {
     }
   }
   interface PluginPanelEvents {
+    'context.reload': Record<string, never>
     'context.updated': { snapshot: ContextSnapshot }
     'context.event-added': { event: ContextEvent }
   }

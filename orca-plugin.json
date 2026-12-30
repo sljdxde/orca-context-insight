@@ -1,9 +1,15 @@
 {
   "manifestVersion": 2,
-  "id": "dsh-context",
-  "name": "DSH Context Insight",
-  "version": "0.1.0",
+  "id": "context-insight",
+  "name": "Orca Context Insight",
+  "version": "0.2.0",
   "description": "Orca adaptation of DSH Context: session, token, prompt and tool-call insight across local agent sessions.",
+  "author": {
+    "name": "sljdxde",
+    "url": "https://github.com/sljdxde"
+  },
+  "repository": "https://github.com/sljdxde/orca-context-insight",
+  "license": "Apache-2.0",
   "engines": {
     "orca": ">=1.4.259"
   },
@@ -13,16 +19,16 @@
   "contributes": {
     "panels": [
       {
-        "id": "dsh-context",
-        "title": "DSH Context Insight",
+        "id": "context-insight",
+        "title": "Orca Context Insight",
         "icon": "blocks",
         "entry": "panel/index.html"
       }
     ],
     "commands": [
       {
-        "id": "dsh-context.refresh",
-        "title": "DSH Context: Refresh"
+        "id": "context-insight.refresh",
+        "title": "Orca Context Insight: Refresh"
       }
     ],
     "events": [
@@ -40,17 +46,6 @@
       {
         "event": "agent.tool.after"
       }
-    ],
-    "settings": [
-      {
-        "key": "contextWindow",
-        "title": "上下文窗口上限 (tokens)",
-        "description": "用于计算上下文占用百分比和剩余窗口；请按你所用模型的窗口大小设置。",
-        "type": "integer",
-        "default": 128000,
-        "minimum": 1000,
-        "maximum": 10000000
-      }
     ]
   },
   "capabilities": [
@@ -62,9 +57,6 @@
     },
     {
       "kind": "storage:own"
-    },
-    {
-      "kind": "settings:own"
     }
   ]
 }
