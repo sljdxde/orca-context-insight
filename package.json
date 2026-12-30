@@ -1,7 +1,8 @@
 {
   "private": true,
   "scripts": {
-    "typecheck": "tsc -p .",
+    "types": "orca plugin types .",
+    "typecheck": "npm run types && tsc -p .",
     "test": "orca plugin test .",
     "test:coverage": "c8 --clean --include 'src/*.ts' --exclude 'src/*.test.ts' --reporter=text --check-coverage --lines 100 --functions 100 --branches 100 orca plugin test ."
   },
