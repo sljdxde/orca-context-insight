@@ -10,6 +10,19 @@
   },
   "repository": "https://github.com/sljdxde/orca-context-insight",
   "license": "Apache-2.0",
+  "icon": "docs/context-insight-icon.png",
+  "cover": {
+    "path": "docs/context-insight-cover.png",
+    "alt": "Orca Context Insight cover showing a live context dashboard with token composition, timing and tool usage charts"
+  },
+  "screenshots": [
+    {
+      "path": "docs/context-insight-dashboard.png",
+      "alt": "Orca Context Insight panel showing the active session's context statistics, token mix, duration, timeline and tool usage",
+      "caption": "Live context composition, token mix, turn timing and tool usage",
+      "theme": "light"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.259"
   },
