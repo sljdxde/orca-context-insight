@@ -13,6 +13,7 @@ export type Reading = {
   turnState: string | null
   categories: { key: string; label: string; tokens: number }[]
 }
+
 export type Chat = {
   id: string
   agent: string
@@ -22,17 +23,45 @@ export type Chat = {
   turns: number
   readings: Reading[]
 }
-export type Journal = { chats: Chat[]; warning: string }
 
-function count(value: unknown): number | null {
+type SqliteModule = {
+  DatabaseSync: new (path: string, options: { readOnly: boolean; allowExtension: boolean }) => DatabaseSync
+}
+
+export type JournalEnv = {
+  platform: NodeJS.Platform
+  root: string
+  sqlite: SqliteModule | null
+}
+
+export function defaultRoot(): string {
+  return join(homedir(), 'Library/Application Support/orca')
+}
+
+export function resolveSqlite(getModule: () => unknown): SqliteModule | null {
+  try {
+    return (getModule() as SqliteModule | undefined) ?? null
+  } catch {
+    return null
+  }
+}
+
+export function createJournalEnv(
+  root = defaultRoot(),
+  platform = process.platform,
+  sqlite = resolveSqlite(() => process.getBuiltinModule('node:sqlite'))
+): JournalEnv {
+  return { platform, root, sqlite }
+}
+
+export function count(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
 }
 
-function parseCategories(raw: unknown): { key: string; label: string; tokens: number }[] {
+export function parseCategories(raw: unknown): { key: string; label: string; tokens: number }[] {
   if (typeof raw !== 'string' || !raw.startsWith('[')) return []
   try {
     const arr = JSON.parse(raw)
-    if (!Array.isArray(arr)) return []
     const out: { key: string; label: string; tokens: number }[] = []
     for (const item of arr) {
       if (!item || typeof item !== 'object') continue
@@ -49,7 +78,7 @@ function parseCategories(raw: unknown): { key: string; label: string; tokens: nu
   }
 }
 
-function reading(row: Record<string, unknown>): Reading | null {
+export function reading(row: Record<string, unknown>): Reading | null {
   const estimated = row.source === 'estimate'
   if (!estimated && row.source !== 'report') return null
   const cacheRead = count(row.cacheRead)
@@ -96,8 +125,15 @@ export function queryChats(db: DatabaseSync, selected: string | null = null): Ch
     let chat = chats.get(row.id)
     if (!chat) {
       const model = typeof row.model === 'string' && row.model.trim() ? row.model.trim().slice(0, 80) : null
-      chat = { id: row.id, agent: row.agent, model, title: typeof row.title === 'string' ? row.title : '',
-        updated: count(row.updated) ?? 0, turns: 0, readings: [] }
+      chat = {
+        id: row.id,
+        agent: row.agent,
+        model,
+        title: typeof row.title === 'string' ? row.title : '',
+        updated: count(row.updated) ?? 0,
+        turns: 0,
+        readings: []
+      }
       chats.set(row.id, chat)
     }
     if (row.ordinal !== null) chat.turns++
@@ -111,23 +147,33 @@ export function queryChats(db: DatabaseSync, selected: string | null = null): Ch
   return Array.from(chats.values()).sort((a, b) => b.updated - a.updated)
 }
 
-function withJournal<T>(read: (db: DatabaseSync) => T, fail: (warning: string) => T): T {
-  if (process.platform !== 'darwin') return fail('本地会话统计目前仅支持 macOS。')
+export function withJournal<T>(
+  read: (db: DatabaseSync) => T,
+  fail: (warning: string) => T,
+  env = createJournalEnv()
+): T {
+  if (env.platform !== 'darwin') return fail('本地会话统计目前仅支持 macOS。')
+  if (!env.sqlite) return fail('当前 Orca 运行环境缺少 SQLite 支持。')
+  let db: DatabaseSync
   try {
-    const sqlite = process.getBuiltinModule('node:sqlite')
-    if (!sqlite) return fail('当前 Orca 运行环境缺少 SQLite 支持。')
-    const db = new sqlite.DatabaseSync(join(homedir(), 'Library/Application Support/orca/agent-session-domain.db'),
-      { readOnly: true, allowExtension: false })
-    try {
-      db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF')
-      return read(db)
-    } finally {
-      db.close()
-    }
+    db = new env.sqlite.DatabaseSync(join(env.root, 'agent-session-domain.db'), {
+      readOnly: true,
+      allowExtension: false
+    })
+  } catch {
+    return fail('本地会话统计不可用，请检查 Orca 版本及读取权限。')
+  }
+  try {
+    db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF')
+    const result = read(db)
+    db.close()
+    return result
   } catch (error) {
     const code = error instanceof Error && 'code' in error ? error.code : null
+    db.close()
     return fail(code === 'ERR_SQLITE_ERROR'
-      ? 'Orca 会话库忙或结构不兼容，请刷新重试。' : '本地会话统计不可用，请检查 Orca 版本及读取权限。')
+      ? 'Orca 会话库忙或结构不兼容，请刷新重试。'
+      : '本地会话统计不可用，请检查 Orca 版本及读取权限。')
   }
 }
 
@@ -147,11 +193,11 @@ export type BreakdownStats = {
 }
 export type Breakdown = { entries: EntrySize[]; boundary: 'clear' | 'compact' | null; stats: BreakdownStats; warning: string }
 
-function emptyStats(): BreakdownStats {
+export function emptyStats(): BreakdownStats {
   return { compactions: 0, clears: 0, subagents: 0, userMessages: 0, assistantReplies: 0, reasoningSteps: 0, toolCalls: 0, reads: 0, writes: 0, commands: 0 }
 }
 
-function classifyTool(name: string): 'read' | 'write' | 'command' | 'other' {
+export function classifyTool(name: string): 'read' | 'write' | 'command' | 'other' {
   const lower = name.toLowerCase()
   if (/read|search|list|grep|find|view|get/.test(lower)) return 'read'
   if (/write|edit|patch|create|delete|apply/.test(lower)) return 'write'
@@ -185,30 +231,30 @@ export function queryBreakdown(db: DatabaseSync, id: string): Breakdown {
   const stats = emptyStats()
   let boundary: Breakdown['boundary'] = null
   for (const row of rows) {
-    if (row.cleared === 1 || count(row.compact) !== null) {
-      if (row.cleared === 1) stats.clears++
-      else stats.compactions++
-      if (!boundary) {
-        boundary = row.cleared === 1 ? 'clear' : 'compact'
-        break
-      }
-      continue
+    if (row.cleared === 1) {
+      stats.clears++
+      boundary = 'clear'
+      break
+    }
+    if (count(row.compact) !== null) {
+      stats.compactions++
+      boundary = 'compact'
+      break
     }
     const at = count(row.at) ?? 0
     const toolName = row.kind === 'tool-call'
       ? (typeof row.tool === 'string' && row.tool.trim() ? row.tool.trim().slice(0, 160) : '未命名工具')
-      : undefined
-    const metadata = row.kind === 'tool-call' ? {
-      tool: toolName,
-      call: count(row.callNumber) ?? undefined
-    } : {}
+      : ''
+    const metadata = row.kind === 'tool-call'
+      ? { tool: toolName, call: Number(row.callNumber) }
+      : {}
     const add = (kind: EntryKind, value: unknown, bytes = false) => {
       const size = count(value)
       if (size) entries.push({ kind, at, size, bytes, ...metadata })
     }
     if (row.kind === 'tool-call') {
       stats.toolCalls++
-      const bucket = classifyTool(toolName || '')
+      const bucket = classifyTool(toolName)
       if (bucket === 'read') stats.reads++
       else if (bucket === 'write') stats.writes++
       else if (bucket === 'command') stats.commands++
@@ -222,19 +268,15 @@ export function queryBreakdown(db: DatabaseSync, id: string): Breakdown {
       add(row.role, row.chars)
     }
   }
-  try {
-    const subRow = db.prepare(`
-      SELECT count(*) c FROM journal_items i JOIN journal_chat_state s USING(session_id,epoch)
-      WHERE i.session_id=? AND i.subagent_row=1
-    `).get(id) as { c?: unknown } | undefined
-    stats.subagents = count(subRow?.c) ?? 0
-  } catch {
-    stats.subagents = 0
-  }
+  const subRow = db.prepare(`
+    SELECT count(*) c FROM journal_items i JOIN journal_chat_state s USING(session_id,epoch)
+    WHERE i.session_id=? AND i.subagent_row=1
+  `).get(id) as { c: number }
+  stats.subagents = Number(subRow.c)
   return { entries, boundary, stats, warning: '' }
 }
 
-type Focus = { tab: string; id: string }
+export type Focus = { tab: string; id: string }
 export type Current = { chat: Chat | null; breakdown: Breakdown | null; warning: string }
 
 export function queryFocus(db: DatabaseSync): Focus | null {
@@ -254,44 +296,56 @@ export function queryFocus(db: DatabaseSync): Focus | null {
     JOIN json_each(u.payload) t ON json_extract(t.value,'$.id')=json_extract(grp.value,'$.activeTabId')
     WHERE json_extract(t.value,'$.contentType')='agent-session'
   `).all()
+  if (row.length !== 1) return null
   const item = row[0]
-  if (row.length !== 1 || typeof item.tab !== 'string' || typeof item.id !== 'string') return null
+  if (typeof item.tab !== 'string' || typeof item.id !== 'string') return null
   return { tab: item.tab, id: item.id }
 }
 
-function focus(): Focus | null {
-  const root = join(homedir(), 'Library/Application Support/orca')
-  const profile = JSON.parse(readFileSync(join(root, 'orca-profile-index.json'), 'utf8')).activeProfileId
-  if (typeof profile !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(profile)) return null
-  const sqlite = process.getBuiltinModule('node:sqlite')
-  if (!sqlite) return null
-  const db = new sqlite.DatabaseSync(join(root, 'profiles', profile, 'profile-state.db'),
-    { readOnly: true, allowExtension: false })
+export function focus(env = createJournalEnv()): Focus | null {
+  if (env.platform !== 'darwin' || !env.sqlite) return null
+  let profile: unknown
   try {
+    profile = JSON.parse(readFileSync(join(env.root, 'orca-profile-index.json'), 'utf8')).activeProfileId
+  } catch {
+    return null
+  }
+  if (typeof profile !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(profile)) return null
+  let db: DatabaseSync | undefined
+  try {
+    db = new env.sqlite.DatabaseSync(join(env.root, 'profiles', profile, 'profile-state.db'), {
+      readOnly: true,
+      allowExtension: false
+    })
     db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF')
     return queryFocus(db)
   } finally {
-    db.close()
+    db?.close()
   }
 }
 
-function unavailable(warning: string): Current {
+export function unavailable(warning: string): Current {
   return { chat: null, breakdown: null, warning }
 }
 
-export function readCurrent(): Current {
+export function readCurrent(
+  env = createJournalEnv(),
+  locate: (environment: JournalEnv) => Focus | null = focus
+): Current {
   return withJournal<Current>(db => {
-    const active = focus()
+    const active = locate(env)
     if (!active) return unavailable('未检测到活动聊天，请在 Orca 主窗口选择一个聊天标签。')
     db.exec('BEGIN')
     const mapping = db.prepare('SELECT session_id FROM agent_session_tabs WHERE tab_id=?').all(active.tab)
-    if (mapping.length !== 1 || mapping[0].session_id !== active.id) return unavailable('标签与会话尚未同步，正在等待匹配。')
+    if (mapping.length !== 1 || mapping[0].session_id !== active.id) {
+      return unavailable('标签与会话尚未同步，正在等待匹配。')
+    }
     const chat = queryChats(db, active.id)[0]
     if (!chat) return unavailable('当前会话尚未写入本地记录。')
     const breakdown = queryBreakdown(db, active.id)
     db.exec('COMMIT')
-    const after = focus()
+    const after = locate(env)
     if (after?.id !== active.id || after.tab !== active.tab) return unavailable('正在切换会话…')
     return { chat, breakdown, warning: '' }
-  }, unavailable)
+  }, unavailable, env)
 }

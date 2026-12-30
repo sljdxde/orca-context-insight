@@ -32,27 +32,32 @@ Requires Orca >= 1.4.259.
 orca plugin install sljdxde/orca-context-insight
 ```
 
-Orca asks for approval before enabling: the plugin runs a worker and observes prompts, tool calls
-and agent status.
+Orca asks for approval before enabling: the plugin runs a trusted worker that reads the active
+session database on this Mac.
 
 ## Privacy
 
 The trusted worker reads the active profile ID and tab mapping from Orca's local profile
 state and opens agent-session-domain.db read-only. SQLite measures message text and tool
-arguments locally. The panel receives session metadata, usage, categories, tool names, session-local call numbers, sizes and
-timestamps. The reader does not send transcripts to the panel, persist results or upload
-data. Existing terminal hooks independently store short local previews in plugin storage.
-Orca internal schemas may change and saved focus can lag behind the UI.
+arguments locally. The panel receives session metadata, usage, categories, tool names,
+session-local call numbers, sizes and timestamps. The reader does not send transcripts to
+the panel, persist results or upload data. Orca internal schemas may change and saved focus
+can lag behind the UI.
 
 ## Develop
 
 ```sh
+npm ci
+npm run typecheck
+npm run test:coverage
 orca plugin test .
 node scripts/check-replica.mjs
 orca plugin check .
 orca plugin validate .
 orca plugin dev watch .    # loads this folder into Orca and streams logs and reloads; Ctrl-C unloads it
 ```
+
+`npm run test:coverage` uses c8 to enforce 100% line, function and branch coverage.
 
 ## License
 

@@ -16,8 +16,6 @@ check(panel?.entry === 'panel/index.html', 'panel entry must be panel/index.html
 check(panel?.ui === undefined, 'panel must not declare a components ui')
 check(manifest.execution === 'trusted-worker', 'execution must be trusted-worker')
 check(manifest.contributes?.commands?.length > 0, 'a refresh command must be contributed')
-check(manifest.contributes?.events?.length > 0, 'agent.status.changed must be subscribed')
-check(manifest.contributes?.hooks?.length > 0, 'prompt/tool hooks must be contributed')
 
 for (const marker of [
   'lc-card',
@@ -44,17 +42,13 @@ for (const animation of ['lc-donut-in', 'lc-stacked-in']) {
   check(html.includes(animation), 'replica is missing the ' + animation + ' animation')
 }
 
-for (const request of ['context.get', 'context.refresh']) {
+for (const request of ['context.get-current', 'context.refresh-current']) {
   check(html.includes(request), 'replica never calls ' + request)
 }
 
-const ledger = readFileSync(join(root, 'src/ledger.ts'), 'utf8')
-check(ledger.includes('CHARS_PER_TOKEN = 4'), 'ledger must keep the upstream 4-chars-per-token estimate')
-check(ledger.includes('BLOCK_OVERHEAD'), 'ledger must keep the upstream block overhead')
 const worker = readFileSync(join(root, 'src/worker.ts'), 'utf8')
-for (const hook of ['agent.prompt.before', 'agent.tool.before', 'agent.tool.after']) {
-  check(worker.includes(hook), 'worker does not observe ' + hook)
-}
+check(worker.includes('context.get-current'), 'worker does not expose the current context request')
+check(worker.includes('context.refresh-current'), 'worker does not expose the current context refresh')
 
 if (failures.length > 0) {
   for (const failure of failures) console.error('✖ ' + failure)
